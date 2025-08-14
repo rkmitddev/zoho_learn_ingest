@@ -41,6 +41,12 @@ def crawl_portal(portal_sitemap_url):
     print(f"Starting crawl: {portal_sitemap_url}")
     pending = [portal_sitemap_url]
     seen = set()
+    
+    # Statistics tracking
+    total_processed = 0
+    successful_ingestions = 0
+    failed_ingestions = 0
+    empty_articles = 0
 
     while pending:
         sm = pending.pop(0)
@@ -58,18 +64,26 @@ def crawl_portal(portal_sitemap_url):
 
         elif res["type"] == "urlset":
             manual_name = extract_manual_name(sm)
+            print(f"Processing {len(res['items'])} articles from sitemap: {sm}")
+            
             for item in res["items"]:
                 url = item["loc"]
+                total_processed += 1
+                
+                print(f"\n--- Processing article {total_processed}: {url} ---")
                 time.sleep(RATE_LIMIT)
 
                 html = fetch_article_html(url)
                 if not html:
-                    print(f"No HTML for {url}")
+                    print(f"❌ No HTML for {url}")
+                    failed_ingestions += 1
                     continue
 
                 text, meta = extract_text(html, url)
+                print(text)
                 if not text or len(text) < 50:
-                    print(f"Empty article: {url}")
+                    print(f"⚠️  Empty article: {url} (length: {len(text) if text else 0})")
+                    empty_articles += 1
                     continue
 
                 chunks = chunk_text(text, max_chars=1200, overlap=200)
@@ -79,8 +93,24 @@ def crawl_portal(portal_sitemap_url):
                     "source_url": url,
                     "manual_name": manual_name,
                     "title": meta.get("title"),
-                    "chunk_index": i
+                    "chunk_index": i,
+                    "content_length": meta.get("content_length", 0)
                 } for i, _ in enumerate(chunks)]
 
                 ids = [f"{content_hash}-{i}" for i in range(len(chunks))]
-                embed_and_store(ids, chunks, metadatas)
+                
+                try:
+                    embed_and_store(ids, chunks, metadatas)
+                    successful_ingestions += 1
+                    print(f"✅ Successfully ingested: {url} ({len(chunks)} chunks)")
+                except Exception as e:
+                    print(f"❌ Failed to store embeddings: {url} - Error: {e}")
+                    failed_ingestions += 1
+
+    # Final statistics
+    print(f"\n=== CRAWL COMPLETED ===")
+    print(f"Total processed: {total_processed}")
+    print(f"Successful ingestions: {successful_ingestions}")
+    print(f"Failed ingestions: {failed_ingestions}")
+    print(f"Empty articles: {empty_articles}")
+    print(f"Success rate: {(successful_ingestions/total_processed*100):.1f}%" if total_processed > 0 else "N/A")
