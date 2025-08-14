@@ -91,8 +91,8 @@ def crawl_portal(portal_sitemap_url):
 
                 metadatas = [{
                     "source_url": url,
-                    "manual_name": manual_name,
-                    "title": meta.get("title"),
+                    "manual_name": manual_name or "",
+                    "title": meta.get("title") or "",
                     "chunk_index": i,
                     "content_length": meta.get("content_length", 0)
                 } for i, _ in enumerate(chunks)]
